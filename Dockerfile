@@ -1,40 +1,46 @@
-# Build frontend dist.
 FROM node:18-alpine AS frontend
-WORKDIR /frontend-build
+
+WORKDIR /app
+
+RUN apk add --no-cache git && \
+    git config --global user.email "dev@example.com" && \
+    git config --global user.name "dev"
 
 COPY . .
 
-WORKDIR /frontend-build/frontend/web
+RUN corepack enable && \
+    cd frontend/web && \
+    pnpm i --frozen-lockfile && \
+    pnpm build
 
-RUN corepack enable && pnpm i --frozen-lockfile
-
-RUN pnpm build
-
-# Build backend exec file.
 FROM golang:1.23-alpine AS backend
-WORKDIR /backend-build
+
+WORKDIR /app
 
 COPY . .
-COPY --from=frontend /frontend-build/frontend/web/dist /backend-build/server/route/frontend/dist
+COPY --from=frontend /app/frontend/web/dist ./server/route/frontend/dist
 
 RUN CGO_ENABLED=0 go build -o slash ./bin/slash/main.go
 
-# Make workspace with above generated files.
-FROM alpine:latest AS monolithic
-WORKDIR /usr/local/slash
+FROM alpine:latest
 
-RUN apk add --no-cache tzdata
-ENV TZ="UTC"
+WORKDIR /app
 
-COPY --from=backend /backend-build/slash /usr/local/slash/
+RUN apk add --no-cache tzdata git && \
+    git config --global user.email "dev@example.com" && \
+    git config --global user.name "dev" && \
+    git init && git add -A && git commit -m "init" || true
 
-EXPOSE 5231
+COPY --from=backend /app/slash ./slash
 
-# Directory to store the data, which can be referenced as the mounting point.
 RUN mkdir -p /var/opt/slash
+
 VOLUME /var/opt/slash
 
 ENV SLASH_MODE="prod"
 ENV SLASH_PORT="5231"
+ENV TZ="UTC"
+
+EXPOSE 5231
 
 ENTRYPOINT ["./slash"]

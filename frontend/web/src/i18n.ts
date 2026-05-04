@@ -33,7 +33,7 @@ i18n.use(initReactI18next).init({
     },
   },
   lng: "EN",
-  fallbackLng: "EN",
+  fallbackLng: "ZH",
 });
 
 export default i18n;
